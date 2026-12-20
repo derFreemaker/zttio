@@ -1,3 +1,12 @@
+const std = @import("std");
+const assert = std.debug.assert;
+
+pub const KittyGraphics = @import("tty/graphics/kitty_graphics.zig");
+const Key = @import("key.zig");
+const ListSeparator = @import("list_separator.zig");
+pub const MultiCursor = @import("tty/multi_cursor.zig");
+pub const Styling = @import("styling.zig");
+
 pub const ESC = "\x1b";
 pub const SS2 = ESC ++ "N";
 pub const SS3 = ESC ++ "O";
@@ -106,7 +115,7 @@ pub const Cursor = struct {
 
     pub const set_cursor_shape = CSI ++ "{d} q";
     pub fn setCursorShape(writer: *std.Io.Writer, shape: Shape) std.Io.Writer.Error!void {
-        return writer.print(set_cursor_shape, .{@intFromEnum(shape)});
+        return writer.print(set_cursor_shape, .{@backingInt(shape)});
     }
     pub const Shape = enum(u8) {
         blinking_block = 1,
@@ -168,28 +177,22 @@ pub const Terminal = struct {
     pub const mouse_set_pixels = CSI ++ "?1002;1003;1004;1016h";
     pub const mouse_reset = CSI ++ "?1002;1003;1004;1006;1016l";
 
-    // in-band window size reports
     pub const in_band_resize_set = CSI ++ "?2048h";
     pub const in_band_resize_reset = CSI ++ "?2048l";
 
-    // sync
     pub const sync_begin = CSI ++ "?2026h";
     pub const sync_end = CSI ++ "?2026l";
 
-    // unicode
     pub const unicode_set = CSI ++ "?2027h";
     pub const unicode_reset = CSI ++ "?2027l";
 
-    // bracketed paste
     pub const bracketed_paste_set = CSI ++ "?2004h";
     pub const bracketed_paste_reset = CSI ++ "?2004l";
 
-    // color scheme updates
     pub const color_scheme_request = CSI ++ "?996n";
     pub const color_scheme_set = CSI ++ "?2031h";
     pub const color_scheme_reset = CSI ++ "?2031l";
 
-    // multi cursor
     pub const KittyMultiCursorFlags = struct {
         block: bool = false,
         beam: bool = false,
@@ -201,7 +204,6 @@ pub const Terminal = struct {
         query_currently_set_cursor_colors: bool = false,
     };
 
-    // keyboard handling
     pub const kitty_keyboard_handling_reset = CSI ++ "<u";
     pub const kitty_keyboard_handling_set_x = CSI ++ ">{d}u";
     pub fn setKittyKeyboardHandling(writer: *std.Io.Writer, flags: Terminal.KittyKeyboardFlags) std.Io.Writer.Error!void {
@@ -224,7 +226,6 @@ pub const Terminal = struct {
         };
     };
 
-    // notify
     pub const notify_x = OSC ++ "9;{s}" ++ ST;
     pub const notify_title_x = OSC ++ "777;notify;{s};{s}" ++ ST;
     pub fn notify(writer: *std.Io.Writer, title: ?[]const u8, msg: []const u8) std.Io.Writer.Error!void {
@@ -235,7 +236,6 @@ pub const Terminal = struct {
         return writer.print(notify_x, .{msg});
     }
 
-    // progress
     pub const progress_type_x = OSC ++ "9;4;{d};{d}" ++ ST;
     pub fn progress(writer: *std.Io.Writer, state: Progress) std.Io.Writer.Error!void {
         switch (state) {
@@ -263,7 +263,6 @@ pub const Terminal = struct {
         paused: u8,
     };
 
-    // clipboard
     pub const clipboard_copy_x = OSC ++ "52;c;{s}" ++ ST;
     pub fn copyToClipboard(writer: *std.Io.Writer, encoder_allocator: std.mem.Allocator, content: []const u8) (std.Io.Writer.Error || std.mem.Allocator.Error)!void {
         const encoder = std.base64.standard.Encoder;
@@ -278,7 +277,6 @@ pub const Terminal = struct {
 
     pub const clipboard_request = OSC ++ "52;c;?" ++ ST;
 
-    // misc
     pub const title_set_x = OSC ++ "0;{s}" ++ ST;
     pub fn setTitle(writer: *std.Io.Writer, title: []const u8) std.Io.Writer.Error!void {
         return writer.print(title_set_x, .{title});
@@ -312,11 +310,11 @@ pub const Text = struct {
         }
 
         if (scaled.vertical_align) |v_align| {
-            try writer.print(":v={d}", .{@intFromEnum(v_align)});
+            try writer.print(":v={d}", .{@backingInt(v_align)});
         }
 
         if (scaled.horizontal_align) |h_align| {
-            try writer.print(":h={d}", .{@intFromEnum(h_align)});
+            try writer.print(":h={d}", .{@backingInt(h_align)});
         }
 
         try writer.writeByte(';');
@@ -360,12 +358,3 @@ pub const Text = struct {
 // pub const osc12_query = "\x1b]12;?\x1b\\"; // cursor color
 // pub const osc12_set = "\x1b]12;rgb:{x:0>2}{x:0>2}/{x:0>2}{x:0>2}/{x:0>2}{x:0>2}\x1b\\"; // set terminal cursor color
 // pub const osc12_reset = "\x1b]112\x1b\\"; // reset cursor to terminal default
-
-const std = @import("std");
-const assert = std.debug.assert;
-
-pub const KittyGraphics = @import("tty/graphics/kitty_graphics.zig");
-const Key = @import("key.zig");
-const ListSeparator = @import("list_separator.zig");
-pub const MultiCursor = @import("tty/multi_cursor.zig");
-pub const Styling = @import("styling.zig");

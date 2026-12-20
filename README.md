@@ -21,6 +21,8 @@ from the terminal like key presses and mouse interactions.
 - Color Mode Updates (Mode 2031)
 - [In-Band Resize Events](https://gist.github.com/rockorager/e695fb2924d36b2bcf1fff4a3704bd83) (Mode 2048)
 - Synchronized Output (Mode 2026)
+
+## Indirect Features
 - [Scaled Text](https://sw.kovidgoyal.net/kitty/text-sizing-protocol) (OSC 66) (untested)
 - [Explicit Width](https://sw.kovidgoyal.net/kitty/text-sizing-protocol) (OSC 66) (untested)
 - [Kitty Multi Cursor](https://sw.kovidgoyal.net/kitty/multiple-cursors-protocol) (untested)

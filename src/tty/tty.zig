@@ -23,11 +23,10 @@ parser: Parser,
 writer: *std.Io.Writer,
 
 opts: Options,
-caps: TerminalCapabilities,
 
 winsize: Winsize,
 
-pub fn init(allocator: std.mem.Allocator, event_allocator: std.mem.Allocator, adapter: Adapter, opts: CreateOptions) error{ UnableToEnableAdapter, UnableToGetWinsize, WriteFailed }!Tty {
+pub fn init(allocator: std.mem.Allocator, event_allocator: std.mem.Allocator, adapter: Adapter, opts: Options) error{ UnableToEnableAdapter, UnableToGetWinsize, WriteFailed }!Tty {
     _ = adapter.enable() catch return error.UnableToEnableAdapter;
 
     const winsize = adapter.getWinsize() catch return error.UnableToGetWinsize;
@@ -63,10 +62,7 @@ pub fn init(allocator: std.mem.Allocator, event_allocator: std.mem.Allocator, ad
         ),
         .writer = writer,
 
-        .opts = Options{
-            .kitty_keyboard_flags = opts.kitty_keyboard_flags,
-        },
-        .caps = opts.caps,
+        .opts = opts,
 
         .winsize = winsize,
     };
@@ -75,11 +71,11 @@ pub fn init(allocator: std.mem.Allocator, event_allocator: std.mem.Allocator, ad
 pub fn deinit(self: *Tty) void {
     self.parser.deinit();
 
-    if (self.caps.kitty_keyboard) |detail| {
+    if (self.opts.caps.kitty_keyboard) |detail| {
         ctlseqs.Terminal.setKittyKeyboardHandling(self.writer, detail) catch {};
     }
 
-    if (self.caps.in_band_winsize) {
+    if (self.opts.caps.in_band_winsize) {
         self.writer.writeAll(ctlseqs.Terminal.in_band_resize_reset) catch {};
     }
 
@@ -91,7 +87,7 @@ pub fn deinit(self: *Tty) void {
 }
 
 pub inline fn strWidth(self: *Tty, str: []const u8) usize {
-    return gwidth.gwidth(str, self.caps.unicode_width_method);
+    return gwidth.gwidth(str, self.opts.caps.unicode_width_method);
 }
 
 pub inline fn getWinsize(self: *const Tty) Winsize {
@@ -196,7 +192,7 @@ pub fn setMouseEvents(self: *Tty, enable: bool) std.Io.Writer.Error!void {
         return self.writer.writeAll(ctlseqs.Terminal.mouse_reset);
     }
 
-    if (self.caps.sgr_pixels) {
+    if (self.opts.caps.sgr_pixels) {
         return self.writer.writeAll(ctlseqs.Terminal.mouse_set_pixels);
     } else {
         return self.writer.writeAll(ctlseqs.Terminal.mouse_set);
@@ -297,127 +293,127 @@ pub fn writeHyperlink(self: *Tty, hyperlink: ctlseqs.Hyperlink, text: []const u8
 }
 
 pub fn startSync(self: *Tty) HelperError!void {
-    if (!self.caps.sync) return error.CapabilityNotSupported;
+    if (!self.opts.caps.sync) return error.CapabilityNotSupported;
 
     return self.writer.writeAll(ctlseqs.Terminal.sync_begin);
 }
 
 pub fn endSync(self: *Tty) HelperError!void {
-    if (!self.caps.sync) return error.CapabilityNotSupported;
+    if (!self.opts.caps.sync) return error.CapabilityNotSupported;
 
     return self.writer.writeAll(ctlseqs.Terminal.sync_end);
 }
 
-pub fn beginScaledText(self: *Tty, scaled: ctlseqs.Text.Scaled) HelperError!void {
-    if (!self.caps.explicit_width) return error.CapabilityNotSupported;
-
-    return ctlseqs.Text.introduceScaled(self.writer, scaled);
-}
-
-pub fn endScaledText(self: *Tty) HelperError!void {
-    if (!self.caps.explicit_width) return error.CapabilityNotSupported;
-
-    return self.writer.writeAll(ctlseqs.Text.end_scaled_or_explicit_width);
-}
-
-pub fn beginExplicitWidthText(self: *Tty, width: u3) HelperError!void {
-    if (!self.caps.explicit_width) return error.CapabilityNotSupported;
-
-    return ctlseqs.Text.introduceExplicitWidth(self.writer, width);
-}
-
-pub fn endExplicitWidthText(self: *Tty) HelperError!void {
-    if (!self.caps.explicit_width) return error.CapabilityNotSupported;
-
-    return self.writer.writeAll(ctlseqs.Text.end_scaled_or_explicit_width);
-}
-
-pub fn addCursor(self: *Tty, shape: ctlseqs.MultiCursor.Shape, positions: []const ctlseqs.MultiCursor.Position) HelperError!void {
-    const multi_caps = self.caps.multi_cursor orelse return error.CapabilityNotSupported;
-    switch (shape) {
-        .block => if (!multi_caps.block) return error.CapabilityNotSupported,
-        .beam => if (!multi_caps.beam) return error.CapabilityNotSupported,
-        .underline => if (!multi_caps.underline) return error.CapabilityNotSupported,
-        .follow_main => if (!multi_caps.follow_main_cursor) return error.CapabilityNotSupported,
-    }
-
-    return ctlseqs.MultiCursor.add(self.writer, shape, positions);
-}
-
-pub fn removeCursor(self: *Tty, positions: []const ctlseqs.MultiCursor.Position) HelperError!void {
-    if (self.caps.multi_cursor == null) return error.CapabilityNotSupported;
-    return ctlseqs.MultiCursor.remove(self.writer, positions);
-}
-
-pub fn clearCursor(self: *Tty) HelperError!void {
-    if (self.caps.multi_cursor == null) return error.CapabilityNotSupported;
-    return self.writer.writeAll(ctlseqs.MultiCursor.RESET);
-}
-
-pub fn setMultiCursorsColor(self: *Tty, color: ctlseqs.MultiCursor.ColorSpace) HelperError!void {
-    const multi_caps = self.caps.multi_cursor orelse return error.CapabilityNotSupported;
-    if (!multi_caps.change_color_of_extra_cursors) return error.CapabilityNotSupported;
-
-    return ctlseqs.MultiCursor.setCursorColor(self.writer, color);
-}
-
-pub fn setTextUnderMultiCursorsColor(self: *Tty, color: ctlseqs.MultiCursor.ColorSpace) HelperError!void {
-    const multi_caps = self.caps.multi_cursor orelse return error.CapabilityNotSupported;
-    if (!multi_caps.change_color_of_text_under_extra_cursors) return error.CapabilityNotSupported;
-
-    return ctlseqs.MultiCursor.setTextUnderCursorColor(self.writer, color);
-}
-
-pub fn requestMultiCursors(self: *Tty) HelperError!void {
-    const multi_caps = self.caps.multi_cursor orelse return error.CapabilityNotSupported;
-    if (!multi_caps.query_currently_set_cursors) return error.CapabilityNotSupported;
-
-    return self.writer.writeAll(ctlseqs.MultiCursor.QUERY_CURRENT_CURSORS);
-}
-
-pub fn requestMultiCursorsColor(self: *Tty) HelperError!void {
-    const multi_caps = self.caps.multi_cursor orelse return error.CapabilityNotSupported;
-    if (!multi_caps.query_currently_set_cursor_colors) return error.CapabilityNotSupported;
-
-    return self.writer.writeAll(ctlseqs.MultiCursor.QUERY_CURRENT_CURSORS_COLOR);
-}
-
-const KittyHelperTransmitError = KittyGraphics.Error || HelperError;
-
-pub fn transmitImageKitty(self: *Tty, bytes: []const u8, opts: KittyGraphics.TransmitOnlyOptions) KittyHelperTransmitError!void {
-    if (!self.caps.kitty_graphics) return error.CapabilityNotSupported;
-    return KittyGraphics.transmitOnly(self.writer, bytes, opts);
-}
-
-pub fn transmitAndDisplayImageKitty(self: *Tty, bytes: []const u8, opts: KittyGraphics.TransmitAndDisplayOptions) KittyHelperTransmitError!void {
-    if (!self.caps.kitty_graphics) return error.CapabilityNotSupported;
-    return KittyGraphics.transmitAndDisplay(self.writer, bytes, opts);
-}
-
-pub fn displayImageKitty(self: *Tty, opts: KittyGraphics.DisplayOnlyOptions) HelperError!void {
-    if (!self.caps.kitty_graphics) return error.CapabilityNotSupported;
-    return KittyGraphics.display(self.writer, opts);
-}
-
-pub fn eraseImageKitty(self: *Tty, opts: KittyGraphics.EraseOptions) HelperError!void {
-    if (!self.caps.kitty_graphics) return error.CapabilityNotSupported;
-    return KittyGraphics.erase(self.writer, opts);
-}
-
-pub fn transmitAnimationFrameKitty(self: *Tty, opts: KittyGraphics.TransmitAnimationFrameOptions) KittyHelperTransmitError!void {
-    if (!self.caps.kitty_graphics) return error.CapabilityNotSupported;
-    return KittyGraphics.transmitAnimationFrame(self.writer, opts);
-}
-
-pub fn controlAnimationKitty(self: *Tty, opts: KittyGraphics.ControlAnimationOptions) HelperError!void {
-    if (!self.caps.kitty_graphics) return error.CapabilityNotSupported;
-    return KittyGraphics.controlAnimation(self.writer, opts);
-}
-
-pub fn composeAnimationKitty(self: *Tty, opts: KittyGraphics.ComposeAnimationOptions) HelperError!void {
-    if (!self.caps.kitty_graphics) return error.CapabilityNotSupported;
-    return KittyGraphics.composeAnimation(self.writer, opts);
-}
+// pub fn beginScaledText(self: *Tty, scaled: ctlseqs.Text.Scaled) HelperError!void {
+//     if (!self.opts.caps.explicit_width) return error.CapabilityNotSupported;
+//
+//     return ctlseqs.Text.introduceScaled(self.writer, scaled);
+// }
+//
+// pub fn endScaledText(self: *Tty) HelperError!void {
+//     if (!self.opts.caps.explicit_width) return error.CapabilityNotSupported;
+//
+//     return self.writer.writeAll(ctlseqs.Text.end_scaled_or_explicit_width);
+// }
+//
+// pub fn beginExplicitWidthText(self: *Tty, width: u3) HelperError!void {
+//     if (!self.opts.caps.explicit_width) return error.CapabilityNotSupported;
+//
+//     return ctlseqs.Text.introduceExplicitWidth(self.writer, width);
+// }
+//
+// pub fn endExplicitWidthText(self: *Tty) HelperError!void {
+//     if (!self.opts.caps.explicit_width) return error.CapabilityNotSupported;
+//
+//     return self.writer.writeAll(ctlseqs.Text.end_scaled_or_explicit_width);
+// }
+//
+// pub fn addCursor(self: *Tty, shape: ctlseqs.MultiCursor.Shape, positions: []const ctlseqs.MultiCursor.Position) HelperError!void {
+//     const multi_caps = self.opts.caps.multi_cursor orelse return error.CapabilityNotSupported;
+//     switch (shape) {
+//         .block => if (!multi_caps.block) return error.CapabilityNotSupported,
+//         .beam => if (!multi_caps.beam) return error.CapabilityNotSupported,
+//         .underline => if (!multi_caps.underline) return error.CapabilityNotSupported,
+//         .follow_main => if (!multi_caps.follow_main_cursor) return error.CapabilityNotSupported,
+//     }
+//
+//     return ctlseqs.MultiCursor.add(self.writer, shape, positions);
+// }
+//
+// pub fn removeCursor(self: *Tty, positions: []const ctlseqs.MultiCursor.Position) HelperError!void {
+//     if (self.opts.caps.multi_cursor == null) return error.CapabilityNotSupported;
+//     return ctlseqs.MultiCursor.remove(self.writer, positions);
+// }
+//
+// pub fn clearCursor(self: *Tty) HelperError!void {
+//     if (self.opts.caps.multi_cursor == null) return error.CapabilityNotSupported;
+//     return self.writer.writeAll(ctlseqs.MultiCursor.RESET);
+// }
+//
+// pub fn setMultiCursorsColor(self: *Tty, color: ctlseqs.MultiCursor.ColorSpace) HelperError!void {
+//     const multi_caps = self.opts.caps.multi_cursor orelse return error.CapabilityNotSupported;
+//     if (!multi_caps.change_color_of_extra_cursors) return error.CapabilityNotSupported;
+//
+//     return ctlseqs.MultiCursor.setCursorColor(self.writer, color);
+// }
+//
+// pub fn setTextUnderMultiCursorsColor(self: *Tty, color: ctlseqs.MultiCursor.ColorSpace) HelperError!void {
+//     const multi_caps = self.opts.caps.multi_cursor orelse return error.CapabilityNotSupported;
+//     if (!multi_caps.change_color_of_text_under_extra_cursors) return error.CapabilityNotSupported;
+//
+//     return ctlseqs.MultiCursor.setTextUnderCursorColor(self.writer, color);
+// }
+//
+// pub fn requestMultiCursors(self: *Tty) HelperError!void {
+//     const multi_caps = self.opts.caps.multi_cursor orelse return error.CapabilityNotSupported;
+//     if (!multi_caps.query_currently_set_cursors) return error.CapabilityNotSupported;
+//
+//     return self.writer.writeAll(ctlseqs.MultiCursor.QUERY_CURRENT_CURSORS);
+// }
+//
+// pub fn requestMultiCursorsColor(self: *Tty) HelperError!void {
+//     const multi_caps = self.opts.caps.multi_cursor orelse return error.CapabilityNotSupported;
+//     if (!multi_caps.query_currently_set_cursor_colors) return error.CapabilityNotSupported;
+//
+//     return self.writer.writeAll(ctlseqs.MultiCursor.QUERY_CURRENT_CURSORS_COLOR);
+// }
+//
+// const KittyHelperTransmitError = KittyGraphics.Error || HelperError;
+//
+// pub fn transmitImageKitty(self: *Tty, bytes: []const u8, opts: KittyGraphics.TransmitOnlyOptions) KittyHelperTransmitError!void {
+//     if (!self.opts.caps.kitty_graphics) return error.CapabilityNotSupported;
+//     return KittyGraphics.transmitOnly(self.writer, bytes, opts);
+// }
+//
+// pub fn transmitAndDisplayImageKitty(self: *Tty, bytes: []const u8, opts: KittyGraphics.TransmitAndDisplayOptions) KittyHelperTransmitError!void {
+//     if (!self.opts.caps.kitty_graphics) return error.CapabilityNotSupported;
+//     return KittyGraphics.transmitAndDisplay(self.writer, bytes, opts);
+// }
+//
+// pub fn displayImageKitty(self: *Tty, opts: KittyGraphics.DisplayOnlyOptions) HelperError!void {
+//     if (!self.opts.caps.kitty_graphics) return error.CapabilityNotSupported;
+//     return KittyGraphics.display(self.writer, opts);
+// }
+//
+// pub fn eraseImageKitty(self: *Tty, opts: KittyGraphics.EraseOptions) HelperError!void {
+//     if (!self.opts.caps.kitty_graphics) return error.CapabilityNotSupported;
+//     return KittyGraphics.erase(self.writer, opts);
+// }
+//
+// pub fn transmitAnimationFrameKitty(self: *Tty, opts: KittyGraphics.TransmitAnimationFrameOptions) KittyHelperTransmitError!void {
+//     if (!self.opts.caps.kitty_graphics) return error.CapabilityNotSupported;
+//     return KittyGraphics.transmitAnimationFrame(self.writer, opts);
+// }
+//
+// pub fn controlAnimationKitty(self: *Tty, opts: KittyGraphics.ControlAnimationOptions) HelperError!void {
+//     if (!self.opts.caps.kitty_graphics) return error.CapabilityNotSupported;
+//     return KittyGraphics.controlAnimation(self.writer, opts);
+// }
+//
+// pub fn composeAnimationKitty(self: *Tty, opts: KittyGraphics.ComposeAnimationOptions) HelperError!void {
+//     if (!self.opts.caps.kitty_graphics) return error.CapabilityNotSupported;
+//     return KittyGraphics.composeAnimation(self.writer, opts);
+// }
 
 pub const MoveCursor = union(enum) {
     home,
@@ -447,15 +443,6 @@ pub const ClearLineMode = enum {
 };
 
 pub const Options = struct {
-    kitty_keyboard_flags: ctlseqs.Terminal.KittyKeyboardFlags = .default,
-};
-
-pub const CreateOptions = struct {
     caps: TerminalCapabilities,
     kitty_keyboard_flags: ctlseqs.Terminal.KittyKeyboardFlags = .default,
-};
-
-pub const TtyConfig = struct {
-    /// If `true` runs the parser for incoming data in its own thread.
-    run_own_thread: bool = false,
 };
