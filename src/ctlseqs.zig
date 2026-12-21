@@ -5,7 +5,7 @@ pub const KittyGraphics = @import("tty/graphics/kitty_graphics.zig");
 const Key = @import("key.zig");
 const ListSeparator = @import("list_separator.zig");
 pub const MultiCursor = @import("tty/multi_cursor.zig");
-pub const Styling = @import("styling.zig");
+pub const Styling = @import("styling.zig").Styling;
 
 pub const ESC = "\x1b";
 pub const SS2 = ESC ++ "N";
