@@ -51,7 +51,7 @@ pub const Styling = packed struct(u128) {
             try writer.writeAll(self.fg.printAsArg(&buf, .foreground) catch unreachable);
         }
 
-        if (self.bg.eql(.inherit)) {
+        if (!self.bg.eql(.inherit)) {
             try sep.print(writer);
 
             var buf: [Color.MAX_NEEDED_BUF_SPACE]u8 = undefined;
