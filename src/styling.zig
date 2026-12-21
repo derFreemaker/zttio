@@ -46,12 +46,16 @@ pub const Styling = packed struct(u128) {
 
         if (!self.fg.eql(.inherit)) {
             try sep.print(writer);
-            try self.fg.print(writer, .foreground);
+
+            var buf: [Color.MAX_NEEDED_BUF_SPACE]u8 = undefined;
+            try writer.writeAll(self.fg.printAsArg(&buf, .foreground) catch unreachable);
         }
 
         if (self.bg.eql(.inherit)) {
             try sep.print(writer);
-            try self.bg.print(writer, .background);
+
+            var buf: [Color.MAX_NEEDED_BUF_SPACE]u8 = undefined;
+            try writer.writeAll(self.bg.printAsArg(&buf, .background) catch unreachable);
         }
 
         if (self.thickness != .inherit) {
@@ -61,7 +65,9 @@ pub const Styling = packed struct(u128) {
 
         if (!self.attrs.eql(.inherit)) {
             try sep.print(writer);
-            try self.attrs.print(writer);
+
+            var buf: [Attributes.MAX_NEEDED_PRINT_SPACE]u8 = undefined;
+            try writer.writeAll(self.attrs.printAsArg(&buf) catch unreachable);
         }
 
         try writer.writeByte('m');
@@ -138,6 +144,10 @@ pub const Styling = packed struct(u128) {
             return if (self.eql(other)) .inherit else other;
         }
 
+        pub const MAX_NEEDED_BUF_SPACE = blk: {
+            break :blk Layer.MAX_NEEDED_BUF_SPACE + 2 + (3 * 3);
+        };
+
         pub fn printAsArg(self: Color, buf: []u8, layer: Layer) PrintError![]u8 {
             return switch (self.tag) {
                 .inherit => &.{},
@@ -157,7 +167,7 @@ pub const Styling = packed struct(u128) {
 
             try writer.writeAll(CSI);
 
-            var buf: [16]u8 = undefined;
+            var buf: [MAX_NEEDED_BUF_SPACE]u8 = undefined;
             try writer.writeAll(self.printAsArg(buf[2..], layer) catch unreachable);
 
             try writer.writeByte('m');
@@ -216,6 +226,8 @@ pub const Styling = packed struct(u128) {
                 return 38 + self.modifier();
             }
 
+            pub const MAX_NEEDED_BUF_SPACE = 2;
+
             pub fn reset(self: Layer, writer: *std.Io.Writer) !void {
                 return writer.print(CSI ++ "{d}m", .{self.code() + 1});
             }
@@ -263,6 +275,8 @@ pub const Styling = packed struct(u128) {
         pub fn diff(self: Thickness, other: Thickness) Thickness {
             return if (self == other) .inherit else other;
         }
+
+        pub const MAX_NEEDED_BUF_SPACE = 2;
 
         pub fn arg(self: Thickness) []const u8 {
             return switch (self) {
@@ -353,12 +367,17 @@ pub const Styling = packed struct(u128) {
             return result;
         }
 
+        pub const MAX_NEEDED_PRINT_SPACE = blk: {
+            const n_fields = @typeInfo(Attributes).@"struct".field_names.len;
+            break :blk n_fields * 2 + n_fields - 1;
+        };
+
         pub fn printAsArg(self: Attributes, buf: []u8) PrintError![]u8 {
             var i: usize = 0;
             var sep = ListSeparator.init(";");
 
             inline for (@typeInfo(Attributes).@"struct".field_names) |field_name| {
-                const attr_byte = comptime Map.get(field_name).?;
+                const attr_id = comptime Map.get(field_name).?;
 
                 switch (@field(self, field_name)) {
                     .inherit => {},
@@ -369,7 +388,7 @@ pub const Styling = packed struct(u128) {
                         }
 
                         buf[i] = '2';
-                        buf[i + 1] = attr_byte;
+                        buf[i + 1] = attr_id;
                         i += 2;
                     },
                     .set => {
@@ -378,7 +397,7 @@ pub const Styling = packed struct(u128) {
                             return PrintError.NoSpaceLeft;
                         }
 
-                        buf[i] = attr_byte;
+                        buf[i] = attr_id;
                         i += 1;
                     },
                 }
@@ -394,8 +413,7 @@ pub const Styling = packed struct(u128) {
 
             try writer.writeAll(CSI);
 
-            const n_fields = @typeInfo(Attributes).@"struct".field_names.len;
-            var buf: [n_fields * 2 + n_fields - 1]u8 = undefined;
+            var buf: [MAX_NEEDED_PRINT_SPACE]u8 = undefined;
             try writer.writeAll(self.printAsArg(&buf) catch unreachable);
 
             try writer.writeByte('m');
@@ -467,6 +485,8 @@ pub const Styling = packed struct(u128) {
             };
         }
 
+        pub const MAX_NEEDED_BUF_SPACE = UnderlineStyle.MAX_NEEDED_BUF_SPACE + 1 + Color.MAX_NEEDED_BUF_SPACE;
+
         pub fn printAsArg(self: Underline, buf: []u8) PrintError![]const u8 {
             var i: usize = 0;
 
@@ -499,7 +519,7 @@ pub const Styling = packed struct(u128) {
 
             try writer.writeAll(CSI);
 
-            var buf: [32]u8 = undefined;
+            var buf: [MAX_NEEDED_BUF_SPACE]u8 = undefined;
             try writer.writeAll(self.printAsArg(&buf) catch unreachable);
 
             try writer.writeByte('m');
@@ -513,6 +533,8 @@ pub const Styling = packed struct(u128) {
             curly,
             dotted,
             dashed,
+
+            pub const MAX_NEEDED_BUF_SPACE = 3;
 
             pub fn arg(self: UnderlineStyle) []const u8 {
                 return switch (self) {
@@ -584,8 +606,14 @@ test "Styling: diff" {
         },
         .underline = .{ .color = .inherit, .style = .dashed },
     };
+    const expected_seqence: []const u8 = CSI ++ "22;7;29m" ++ CSI ++ "4m" ++ CSI ++ "4:5m";
 
     const actual = a.diff(&b);
+    var actual_allocating_writer = std.Io.Writer.Allocating.init(std.testing.allocator);
+    defer actual_allocating_writer.deinit();
+    try actual.print(&actual_allocating_writer.writer);
+    const actual_seqence: []const u8 = actual_allocating_writer.written();
 
     try std.testing.expectEqualDeep(expected, actual);
+    try std.testing.expectEqualStrings(expected_seqence, actual_seqence);
 }
