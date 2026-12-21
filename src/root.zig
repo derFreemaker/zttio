@@ -17,7 +17,6 @@ pub const Event = @import("tty/event.zig").Event;
 pub const gwidth = @import("gwidth.zig");
 pub const Key = @import("key.zig");
 pub const Mouse = @import("mouse.zig");
-pub const Styling = @import("styling.zig");
 pub const TerminalCapabilities = @import("tty/terminal_capabilities.zig");
 pub const Tty = @import("tty/tty.zig");
 pub const Winsize = @import("winsize.zig").Winsize;
