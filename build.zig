@@ -1,6 +1,6 @@
 const std = @import("std");
 
-pub fn build(b: *std.Build) void {
+pub fn build(b: *std.Build) !void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
 
@@ -31,8 +31,11 @@ pub fn build(b: *std.Build) void {
     test_step.dependOn(&run_zttio_tests.step);
 
     if (target.result.os.tag == .windows) {
-        // @TODO: port to dependency when extracting into own library
-        const ntdll_mod = @import("ntdll/ntdll_build.zig").build(b, test_step, target, optimize);
+        const ntdll = try b.dependencyLazy("ntdll", .{
+            .target = target,
+            .optimize = optimize,
+        });
+        const ntdll_mod = ntdll.module("ntdll");
         zttio_mod.addImport("ntdll", ntdll_mod);
     }
 

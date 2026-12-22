@@ -8,6 +8,11 @@
             .url = "git+https://github.com/jacobsandlund/uucode#1fb73433bba5d93366c57f23ff2e9d7939746500",
             .hash = "uucode-0.2.0-ZZjBPm6FVgBcY-79AHV8ckQj86z0JwOyVyj89VeZrEiv",
         },
+        .ntdll = .{
+            .url = "git+https://github.com/derFreemaker/ntdll?ref=main#fc0c04f29ce3bf8a0051704415e57675ad60e1b7",
+            .hash = "ntdll-0.1.0-Mxv0u7TRBQDNsM5jjlXLES-uwjMBCp9RVL_wIC2JrLA7",
+            .lazy = true,
+        },
     },
     .paths = .{
         "ntdll",
