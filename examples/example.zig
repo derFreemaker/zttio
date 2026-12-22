@@ -43,7 +43,7 @@ pub fn main(init: std.process.Init) !u8 {
     try tty.resetScreen();
     defer tty.disableAlternativeScreen() catch {};
 
-    try tty.writer.print("caps: {any}\n", .{tty.caps});
+    try tty.writer.print("caps: {any}\n", .{tty.opts.caps});
     try tty.writeHyperlink(.{ .uri = "https://github.com/derFreemaker/zttio" }, "github - zttio");
     try tty.writer.writeByte('\n');
 
@@ -51,7 +51,7 @@ pub fn main(init: std.process.Init) !u8 {
 
     var pos_row: u16 = 5;
     while (true) {
-        var event = try tty.nextEvent();
+        var event = try tty.nextEvent(init.io, .none);
         defer event.deinit(event_allocator);
 
         try tty.moveCursor(.{ .pos = .{ .row = pos_row } });
@@ -66,8 +66,8 @@ pub fn main(init: std.process.Init) !u8 {
                 zttio.Key.matches(.up, .{}) => {
                     pos_row = @max(5, pos_row - 1);
 
-                    try tty.setStyling(&zttio.Styling{
-                        .bg = .{ .c8 = .blue },
+                    try tty.setStyling(&zttio.ctlseqs.Styling{
+                        .bg = .normal(.blue),
                     });
 
                     try tty.clearLine(.entire);
@@ -77,8 +77,8 @@ pub fn main(init: std.process.Init) !u8 {
                 zttio.Key.matches(.down, .{}) => {
                     pos_row = @min(20, pos_row + 1);
 
-                    try tty.setStyling(&zttio.Styling{
-                        .bg = .{ .c8 = .magenta },
+                    try tty.setStyling(&zttio.ctlseqs.Styling{
+                        .bg = .normal(.magenta),
                     });
 
                     try tty.clearLine(.entire);

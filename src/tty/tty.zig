@@ -100,16 +100,13 @@ pub inline fn updateWinsize(self: *Tty) Adapter.GetWinsizeError!Winsize {
     return winsize;
 }
 
-/// Returns `null` if currently there are no more events that could be given.
-pub inline fn nextEvent(self: *Tty) Parser.ParseError!Event {
-    while (true) {
-        const event = try self.parser.nextEvent(null) orelse continue;
-        if (event == .winsize) {
-            self.winsize = event.winsize;
-        }
-
-        return event;
+pub inline fn nextEvent(self: *Tty, io: std.Io, timeout: std.Io.Timeout) Parser.ParseError!Event {
+    const event = try self.parser.nextEvent(io, timeout);
+    if (event == .winsize) {
+        self.winsize = event.winsize;
     }
+
+    return event;
 }
 
 pub inline fn flush(self: *Tty) std.Io.Writer.Error!void {

@@ -606,7 +606,7 @@ test "Styling: diff" {
         },
         .underline = .{ .color = .inherit, .style = .dashed },
     };
-    const expected_seqence: []const u8 = CSI ++ "22;7;29m" ++ CSI ++ "4m" ++ CSI ++ "4:5m";
+    const expected_seqence: []const u8 = CSI ++ "48;2;12;45;23;22;7;29m" ++ CSI ++ "4m" ++ CSI ++ "4:5m";
 
     const actual = a.diff(&b);
     var actual_allocating_writer = std.Io.Writer.Allocating.init(std.testing.allocator);

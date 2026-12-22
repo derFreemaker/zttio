@@ -134,7 +134,7 @@ fn read(self_ptr: *anyopaque) Adapter.ReadError!?ReadResult {
     };
 }
 
-fn waitForStdinData(self_ptr: *anyopaque, milliseconds: u16) void {
+fn waitForStdinData(self_ptr: *anyopaque, timeout_ms: u63) void {
     const self: *PosixAdapter = @ptrCast(@alignCast(self_ptr));
 
     var pollfds = [_]std.posix.pollfd{
@@ -145,7 +145,14 @@ fn waitForStdinData(self_ptr: *anyopaque, milliseconds: u16) void {
         },
     };
 
-    _ = std.posix.poll(&pollfds, milliseconds) catch {};
+    var waited_ms: u63 = 0;
+    while (waited_ms < timeout_ms) {
+        const partial: i32 = @min(timeout_ms, std.math.maxInt(i32));
+        if (std.posix.poll(&pollfds, partial) catch 0 != 0) {
+            break;
+        }
+        waited_ms += partial;
+    }
 }
 
 fn enable(self_ptr: *anyopaque) Adapter.EnableError!bool {
@@ -168,8 +175,8 @@ fn enable(self_ptr: *anyopaque) Adapter.EnableError!bool {
     raw.iflag.INPCK = false;
     raw.iflag.ISTRIP = false;
     raw.oflag.OPOST = true;
-    raw.cc[@intFromEnum(std.posix.V.TIME)] = 0;
-    raw.cc[@intFromEnum(std.posix.V.MIN)] = 0;
+    raw.cc[@backingInt(std.posix.V.TIME)] = 0;
+    raw.cc[@backingInt(std.posix.V.MIN)] = 0;
 
     std.posix.tcsetattr(self.stdin, .FLUSH, raw) catch |err| {
         log.err("failed to enable when setting termios: {s}", .{@errorName(err)});

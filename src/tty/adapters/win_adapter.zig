@@ -512,15 +512,22 @@ fn readNextEvents(self: *WinAdapter) ntdll.UnexpectedError!bool {
     return self.events_count != 0;
 }
 
-fn waitForStdinData(self_ptr: *anyopaque, milliseconds: u16) void {
-    if (milliseconds == 0) {
+fn waitForStdinData(self_ptr: *anyopaque, timeout_ms: u63) void {
+    if (timeout_ms == 0) {
         return;
     }
 
     const self: *WinAdapter = @ptrCast(@alignCast(self_ptr));
 
-    const timeout: i64 = -@as(i64, milliseconds) * 10_000;
-    _ = ntdll.NtWaitForSingleObject(self.stdin, .FALSE, &timeout);
+    var waited_ms: u63 = 0;
+    while (waited_ms < timeout_ms) {
+        const parital: u63 = @max(timeout_ms, std.math.maxInt(u63) / 10_000);
+        const timeout: i64 = -@as(i64, parital) * 10_000;
+        if (ntdll.NtWaitForSingleObject(self.stdin, .FALSE, &timeout) == .SUCCESS) {
+            break;
+        }
+        waited_ms += parital;
+    }
 }
 
 const ConsoleMode = struct {

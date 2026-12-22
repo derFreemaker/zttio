@@ -23,7 +23,7 @@ pub const VTable = struct {
 
     /// Returning `null` indicates that there is no more data.
     read: *const fn (self_ptr: *anyopaque) ReadError!?ReadResult,
-    waitForData: *const fn (self_ptr: *anyopaque, milliseconds: u16) void,
+    waitForData: *const fn (self_ptr: *anyopaque, timeout_ms: u63) void,
 
     /// Reader is not expected to function properly if the adapter is enabled.
     getReader: *const fn (self_ptr: *anyopaque) *std.Io.Reader,
@@ -52,8 +52,8 @@ pub inline fn getWinsize(self: Adapter) GetWinsizeError!Winsize {
     return self.vtable.getWinsize(self.ptr);
 }
 
-pub inline fn waitForData(self: Adapter, milliseconds: u16) void {
-    self.vtable.waitForData(self.ptr, milliseconds);
+pub inline fn waitForData(self: Adapter, timeout_ms: u63) void {
+    self.vtable.waitForData(self.ptr, timeout_ms);
 }
 
 pub const ReadResult = union(enum) {
@@ -102,7 +102,7 @@ pub fn fixedWinsize(comptime winsize: ?Winsize) fn (self_ptr: *anyopaque) GetWin
     }.func;
 }
 
-pub fn noWaitForData(self_ptr: *anyopaque, milliseconds: u16) void {
+pub fn noWaitForData(self_ptr: *anyopaque, timeout_ms: u63) void {
     _ = self_ptr;
-    _ = milliseconds;
+    _ = timeout_ms;
 }

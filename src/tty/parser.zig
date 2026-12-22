@@ -79,19 +79,27 @@ pub fn deinit(self: *Parser) void {
 pub const ParseError = error{
     InvalidUTF8,
     ParseFailed,
-} || std.mem.Allocator.Error;
+} || std.Io.Timeout.Error || std.mem.Allocator.Error;
 
-pub fn nextEvent(self: *Parser, should_quit: ?*const bool) ParseError!?Event {
-    const quit: *const bool = should_quit orelse &false;
+pub fn nextEvent(self: *Parser, io: std.Io, timeout: std.Io.Timeout) ParseError!Event {
+    const wait_ms: u63 = @min(200, if (timeout.toDurationFromNow(io)) |duration| @as(u63, @intCast(@max(duration.raw.toMilliseconds(), 0))) else 200);
+    const end = timeout.toTimestamp(io);
 
-    while (!quit.*) {
+    while (true) {
+        if (end) |e| {
+            const cur_time = std.Io.Clock.now(e.clock, io);
+            if (e.raw.compare(.lte, cur_time)) {
+                return error.Timeout;
+            }
+        }
+
         const may_read_result = self.adapter.read() catch return error.ParseFailed;
         const read_result = may_read_result orelse {
             if (self.buf.items.len > 0) {
                 return try self.parseBuf(.no_remaining) orelse continue;
             }
 
-            self.adapter.waitForData(20 * 100);
+            self.adapter.waitForData(wait_ms);
             continue;
         };
 
@@ -127,8 +135,6 @@ pub fn nextEvent(self: *Parser, should_quit: ?*const bool) ParseError!?Event {
             },
         }
     }
-
-    return null;
 }
 
 fn parseBuf(self: *Parser, token_remaining: RemainingToken) ParseError!?Event {
@@ -727,10 +733,10 @@ fn parseCsi(allocator: std.mem.Allocator, input: []const u8) ParseError!ParseRes
                         const shape_buf = param_iter.next() orelse break;
                         const shape_num = parseParam(u8, shape_buf, null) orelse break;
                         const shape: MultiCursor.Shape = switch (shape_num) {
-                            @intFromEnum(MultiCursor.Shape.block) => .block,
-                            @intFromEnum(MultiCursor.Shape.beam) => .beam,
-                            @intFromEnum(MultiCursor.Shape.underline) => .underline,
-                            @intFromEnum(MultiCursor.Shape.follow_main) => .follow_main,
+                            @backingInt(MultiCursor.Shape.block) => .block,
+                            @backingInt(MultiCursor.Shape.beam) => .beam,
+                            @backingInt(MultiCursor.Shape.underline) => .underline,
+                            @backingInt(MultiCursor.Shape.follow_main) => .follow_main,
                             else => break,
                         };
 
@@ -883,7 +889,7 @@ inline fn parseMouse(input: []const u8, full_input: []const u8) ParseResult {
     if (button_mask & mouse_bits.leave > 0)
         return .{ .parse = .{ .event = .mouse_leave }, .n = if (xterm) 6 else input.len };
 
-    const button: Mouse.Button = @enumFromInt(button_mask & mouse_bits.buttons);
+    const button: Mouse.Button = @fromBackingInt(@intCast(button_mask & mouse_bits.buttons));
     const motion = button_mask & mouse_bits.motion > 0;
     const shift = button_mask & mouse_bits.shift > 0;
     const alt = button_mask & mouse_bits.alt > 0;
